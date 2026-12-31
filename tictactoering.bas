@@ -264,7 +264,20 @@ prevSfxVolume = .7
 electricConnections = true
 mainTrackVolume = 1
 
+'on macOS the app may run from a read-only location, so saves live in the user's Library
+DIM assetDir AS STRING, dataDir AS STRING
+assetDir = _CWD$
+dataDir = assetDir
+$IF MAC THEN
+    IF _DIREXISTS(ENVIRON$("HOME") + "/Library/Application Support") THEN
+        dataDir = ENVIRON$("HOME") + "/Library/Application Support/TicTacToeRing"
+        IF _DIREXISTS(dataDir) = 0 THEN MKDIR dataDir
+    END IF
+$END IF
+CHDIR dataDir
+
 loadGame
+CHDIR assetDir
 setPegs 'saves made by older versions stored the 600x600 layout
 
 'load sounds
@@ -282,6 +295,7 @@ FOR i = 1 TO 8
     READ a$
     comboSound(i) = _SNDOPEN("assets/sounds/" + a$)
 NEXT
+CHDIR dataDir
 
 comboSoundFiles:
 DATA do.ogg,re.ogg,mi.ogg,fa.ogg,sol.ogg,la.ogg,si.ogg,do2.ogg

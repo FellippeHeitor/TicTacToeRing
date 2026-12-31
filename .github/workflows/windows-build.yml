@@ -1,0 +1,61 @@
+name: Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - tictactoering.bas
+      - assets/**
+      - .github/workflows/windows-build.yml
+
+permissions:
+  contents: read
+
+env:
+  QB64PE_VERSION: 4.8.1
+  QB64PE_SHA256: c2b93ab0c9418fca22249e93dc5e95e531eda09ca0a56a7e9aa9e2568b413069
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get QB64-PE
+        run: |
+          $url = "https://github.com/QB64-Phoenix-Edition/QB64pe/releases/download/v$env:QB64PE_VERSION/qb64pe_win-x64-$env:QB64PE_VERSION.7z"
+          $file = "$env:RUNNER_TEMP\qb64pe.7z"
+          Invoke-WebRequest $url -OutFile $file
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $env:QB64PE_SHA256) { throw "QB64-PE checksum mismatch" }
+          7z x $file "-o$env:RUNNER_TEMP\qb" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Extraction failed" }
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\qb" -Recurse -Filter qb64pe.exe | Select-Object -First 1
+          if (-not $exe) { throw "qb64pe.exe not found" }
+          "QB64PE_DIR=$($exe.DirectoryName)" >> $env:GITHUB_ENV
+
+      - name: Compile
+        run: |
+          $out = "$env:GITHUB_WORKSPACE\TicTacToeRing"
+          New-Item -ItemType Directory $out | Out-Null
+          Push-Location $env:QB64PE_DIR
+          .\qb64pe.exe -x "$env:GITHUB_WORKSPACE\tictactoering.bas" -o "$out\tictactoering.exe" | Out-Host
+          if (-not (Test-Path "$out\tictactoering.exe")) {
+            Get-Content internal\temp\compilelog.txt -ErrorAction SilentlyContinue
+            throw "Compilation failed"
+          }
+
+      - name: Package
+        run: |
+          Copy-Item assets TicTacToeRing\assets -Recurse
+          Remove-Item TicTacToeRing\assets\.DS_Store, TicTacToeRing\assets\images\tttr.xcf -ErrorAction SilentlyContinue
+          (Get-Item TicTacToeRing\tictactoering.exe).VersionInfo | Format-List ProductName, ProductVersion, FileVersion
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TicTacToeRing-Windows
+          path: TicTacToeRing/
+          if-no-files-found: error
