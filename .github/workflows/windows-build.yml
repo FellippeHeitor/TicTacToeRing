@@ -23,7 +23,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Get QB64-PE
         run: |
@@ -54,8 +54,30 @@ jobs:
           Remove-Item TicTacToeRing\assets\.DS_Store, TicTacToeRing\assets\images\tttr.xcf -ErrorAction SilentlyContinue
           (Get-Item TicTacToeRing\tictactoering.exe).VersionInfo | Format-List ProductName, ProductVersion, FileVersion
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: TicTacToeRing-Windows
           path: TicTacToeRing/
           if-no-files-found: error
+
+      - name: Launch test
+        run: |
+          Copy-Item TicTacToeRing "$env:RUNNER_TEMP\smoke" -Recurse
+          $p = Start-Process "$env:RUNNER_TEMP\smoke\tictactoering.exe" -WorkingDirectory "$env:RUNNER_TEMP\smoke" -PassThru
+          Start-Sleep 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+          $bmp.Save("$env:GITHUB_WORKSPACE\launch.png")
+          $p.Refresh()
+          if ($p.HasExited) { throw "The game exited with code $($p.ExitCode)" }
+          "Window title: $($p.MainWindowTitle)"
+          Stop-Process $p
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: launch-screenshot
+          path: launch.png
+          if-no-files-found: ignore
