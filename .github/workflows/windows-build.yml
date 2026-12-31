@@ -63,6 +63,12 @@ jobs:
       - name: Launch test
         run: |
           Copy-Item TicTacToeRing "$env:RUNNER_TEMP\smoke" -Recurse
+          # the runner has no OpenGL driver: use Mesa's software renderer, for this test only
+          $mesa = "$env:RUNNER_TEMP\mesa.7z"
+          Invoke-WebRequest "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z" -OutFile $mesa
+          if ((Get-FileHash $mesa -Algorithm SHA256).Hash -ne "13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c") { throw "Mesa checksum mismatch" }
+          7z e $mesa "-o$env:RUNNER_TEMP\smoke" x64\opengl32.dll x64\libgallium_wgl.dll -y | Out-Null
+          $env:GALLIUM_DRIVER = "llvmpipe"
           $p = Start-Process "$env:RUNNER_TEMP\smoke\tictactoering.exe" -WorkingDirectory "$env:RUNNER_TEMP\smoke" -PassThru
           Start-Sleep 20
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -73,6 +79,7 @@ jobs:
           $p.Refresh()
           if ($p.HasExited) { throw "The game exited with code $($p.ExitCode)" }
           "Window title: $($p.MainWindowTitle)"
+          if ($p.MainWindowTitle -ne "Tic Tac Toe Ring") { throw "The game window did not open" }
           Stop-Process $p
 
       - uses: actions/upload-artifact@v5
